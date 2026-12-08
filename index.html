@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KGZ MONEY</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      text-align: center;
+      padding: 16px;
+    }
+    .card {
+      max-width: 420px;
+      margin: 0 auto;
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    }
+    .coins {
+      font-size: 32px;
+      font-weight: bold;
+      color: #facc15;
+      margin: 10px 0;
+    }
+    .tap-btn {
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      border: 4px solid #38bdf8;
+      background: radial-gradient(circle, #0284c7, #0369a1);
+      color: #fff;
+      font-size: 22px;
+      font-weight: bold;
+      margin: 18px auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .tap-btn:active {
+      transform: scale(0.96);
+    }
+    .task-btn {
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      border: none;
+      border-radius: 10px;
+      background: #22c55e;
+      color: #052e16;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .task-btn:disabled {
+      background: #475569;
+      color: #cbd5e1;
+      cursor: default;
+    }
+    .info {
+      font-size: 14px;
+      color: #cbd5e1;
+      margin-top: 8px;
+    }
+    .ref-box {
+      background: #0f172a;
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      word-break: break-all;
+      margin-top: 10px;
+      color: #7dd3fc;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>KGZ MONEY</h2>
+    <div id="user-greeting" class="info">Салам, досум!</div>
+    <div class="coins"><span id="coins">0</span> тыйын</div>
+    <div class="info">Энергия: <span id="energy">50</span> / 50 (+2 басуу)</div>
+
+    <div id="tap-btn" class="tap-btn">БАС! (+2)</div>
+
+    <div class="info">Рефералдар: <span id="invited-count">0</span> | Активдүү: <span id="active-refs">0</span></div>
+    <div id="ref-link" class="ref-box">Реферал шилтеме жүктөлүүдө...</div>
+
+    <button id="yt-btn" class="task-btn" onclick="completeTask('yt', 'https://youtube.com')">
+      YouTube каналына катталуу (+50)
+    </button>
+    <button id="ig-btn" class="task-btn" onclick="completeTask('ig', 'https://instagram.com')">
+      Instagram баракчасына жазылуу (+50)
+    </button>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "БУЛ_ЖЕРГЕ_PROJECT_URL_КОЙУҢУЗ";
+    const SUPABASE_PUBLISHABLE_KEY = "Sb_publishable_tb_bRhbG4AGEdR_08rQ0-Q_QXLolRYx";
+    const BOT_USERNAME = "KGZ_MONEY_BOT"; // Ботуңуздун username'ин жазыңыз
+
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    const tg = window.Telegram?.WebApp;
+    if (tg) tg.expand();
+
+    const tgUser = tg?.initDataUnsafe?.user || { id: 100001, first_name: "Мейман" };
+    const startParam = tg?.initDataUnsafe?.start_param;
+    const invitedBy = startParam && Number(startParam) !== tgUser.id ? Number(startParam) : null;
+
+    let userState = {
+      tg_id: tgUser.id,
+      first_name: tgUser.first_name || "Колдонуучу",
+      coins: 0,
+      energy: 50,
+      last_energy_update: new Date().toISOString(),
+      invited_by: invitedBy,
+      invited_count: 0,
+      active_refs: 0,
+      taps_count: 0,
+      yt_done: false,
+      ig_done: false
+    };
+
+    function calcEnergy(row) {
+      const last = new Date(row.last_energy_update).getTime();
+      const now = Date.now();
+      const diffSec = Math.max(0, Math.floor((now - last) / 1000));
+      const recovered = Math.floor(diffSec / 3);
+      return Math.min(50, Number(row.energy) + recovered);
+    }
+
+    function renderUI() {
+      document.getElementById("user-greeting").textContent = `Салам, ${userState.first_name}!`;
+      document.getElementById("coins").textContent = userState.coins;
+      document.getElementById("energy").textContent = userState.energy;
+      document.getElementById("invited-count").textContent = userState.invited_count;
+      document.getElementById("active-refs").textContent = userState.active_refs;
+      document.getElementById("ref-link").textContent =
+        `Реферал шилтеме: https://t.me/${BOT_USERNAME}?startapp=${userState.tg_id}`;
+
+      const ytBtn = document.getElementById("yt-btn");
+      ytBtn.disabled = userState.yt_done;
+      ytBtn.textContent = userState.yt_done ? "YouTube тапшырмасы аткарылды ✓" : "YouTube каналына катталуу (+50)";
+
+      const igBtn = document.getElementById("ig-btn");
+      igBtn.disabled = userState.ig_done;
+      igBtn.textContent = userState.ig_done ? "Instagram тапшырмасы аткарылды ✓" : "Instagram баракчасына жазылуу (+50)";
+    }
+
+    async function initUser() {
+      const { data: existing } = await db
+        .from("users")
+        .select("*")
+        .eq("tg_id", userState.tg_id)
+        .maybeSingle();
+
+      if (existing) {
+        const energyNow = calcEnergy(existing);
+        userState = { ...existing, energy: energyNow, last_energy_update: new Date().toISOString() };
+        await db.from("users").update({
+          first_name: userState.first_name,
+          energy: userState.energy,
+          last_energy_update: userState.last_energy_update
+        }).eq("tg_id", userState.tg_id);
+      } else {
+        const { data: inserted } = await db
+          .from("users")
+          .insert([userState])
+          .select()
+          .single();
+        if (inserted) userState = inserted;
+
+        if (userState.invited_by) {
+          const { data: inviter } = await db
+            .from("users")
+            .select("*")
+            .eq("tg_id", userState.invited_by)
+            .maybeSingle();
+          if (inviter) {
+            await db.from("users").update({
+              invited_count: Number(inviter.invited_count) + 1
+            }).eq("tg_id", inviter.tg_id);
+          }
+        }
+      }
+      renderUI();
+    }
+
+    async function rewardActiveRefIfNeeded() {
+      if (userState.taps_count >= 10 && userState.invited_by) {
+        const { data: inviter } = await db
+          .from("users")
+          .select("*")
+          .eq("tg_id", userState.invited_by)
+          .maybeSingle();
+        if (inviter) {
+          await db.from("users").update({
+            active_refs: Number(inviter.active_refs) + 1,
+            coins: Number(inviter.coins) + 25
+          }).eq("tg_id", inviter.tg_id);
+        }
+      }
+    }
+
+    document.getElementById("tap-btn").addEventListener("click", async () => {
+      userState.energy = calcEnergy(userState);
+      if (userState.energy < 2) {
+        alert("Энергия түгөндү! Бир аз күтүңүз.");
+        renderUI();
+        return;
+      }
+
+      userState.energy -= 2;
+      userState.coins = Number(userState.coins) + 2;
+      userState.taps_count = Number(userState.taps_count) + 1;
+      userState.last_energy_update = new Date().toISOString();
+      renderUI();
+
+      await db.from("users").update({
+        coins: userState.coins,
+        energy: userState.energy,
+        taps_count: userState.taps_count,
+        last_energy_update: userState.last_energy_update
+      }).eq("tg_id", userState.tg_id);
+
+      if (userState.taps_count === 10) {
+        await rewardActiveRefIfNeeded();
+      }
+    });
+
+    async function completeTask(type, url) {
+      if (tg?.openLink) tg.openLink(url);
+      else window.open(url, "_blank");
+
+      if (type === "yt" && !userState.yt_done) {
+        userState.yt_done = true;
+        userState.coins = Number(userState.coins) + 50;
+        await db.from("users").update({ yt_done: true, coins: userState.coins }).eq("tg_id", userState.tg_id);
+      }
+      if (type === "ig" && !userState.ig_done) {
+        userState.ig_done = true;
+        userState.coins = Number(userState.coins) + 50;
+        await db.from("users").update({ ig_done: true, coins: userState.coins }).eq("tg_id", userState.tg_id);
+      }
+      renderUI();
+    }
+
+    setInterval(() => {
+      userState.energy = calcEnergy(userState);
+      document.getElementById("energy").textContent = userState.energy;
+    }, 3000);
+
+    initUser();
+  </script>
+</body>
+  </html>
+  
